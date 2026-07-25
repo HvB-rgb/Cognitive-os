@@ -3,7 +3,7 @@ from backend.models.schemas import IngestTextRequest, IngestResponse
 from backend.config import get_settings, Settings
 from backend.dependencies import get_current_user
 from backend.services.media_router import route_payload
-from backend.services.extractor import extract_url
+from backend.services.extractor import extract_url, is_reddit_url
 from backend.services.ai_engine import process_with_ai
 from backend.services.bucket_logic import apply_bucket_guardrail
 from backend.services import database
@@ -27,6 +27,7 @@ async def process_text(
         routed = route_payload(payload.payload_type, payload.raw_content)
         content = routed["cleaned_content"]
         source_url = content if routed["route"] == "link" else None
+        source_type = "reddit" if source_url and is_reddit_url(source_url) else None
 
         # Step 3 — Extract if URL
         if routed.get("needs_extraction"):
@@ -64,6 +65,7 @@ async def process_text(
                 cleaned_text=content,
                 result=result,
                 source_url=source_url,
+                source_type=source_type,
             )
             await database.increment_bucket_count(db_user_id, result.suggested_bucket)
 

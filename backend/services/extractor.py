@@ -14,6 +14,8 @@ async def extract_url(url: str) -> str:
         return await _extract_instagram(url)
     if _is_twitter(url):
         return await _extract_twitter(url)
+    if is_reddit_url(url):
+        return await _extract_reddit(url)
     return await _extract_article(url)
 
 
@@ -44,6 +46,20 @@ def _is_twitter(url: str) -> bool:
         if host.startswith(prefix):
             host = host[len(prefix):]
     return host in ("twitter.com", "x.com") and "/status/" in url
+
+
+def is_reddit_url(url: str) -> bool:
+    """Matches a Reddit thread on reddit.com or the redd.it shortener.
+    Public (not prefixed with _) so ingress.py can reuse it to tag
+    source_type without duplicating this check."""
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except Exception:
+        return False
+    for prefix in ("www.", "old.", "np.", "amp."):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+    return host in ("reddit.com", "redd.it")
 
 
 async def _extract_youtube(url: str) -> str:
@@ -187,6 +203,89 @@ async def _extract_twitter(url: str) -> str:
         sections += ["", "Visual content:"] + [f"- {d}" for d in frame_descriptions]
     if transcript:
         sections += ["", "Spoken audio:", transcript]
+
+    return "\n".join(sections).strip()[:4000]
+
+
+REDDIT_USER_AGENT = "CognitiveOS/1.0 (personal knowledge capture bot)"
+MAX_REDDIT_COMMENTS = 15
+
+
+async def _reddit_json_url(url: str) -> str:
+    """Builds the public, unauthenticated JSON endpoint for a thread
+    (append .json to the permalink). redd.it is a shortener that
+    redirects to the canonical reddit.com permalink — resolved first so
+    .json lands on the real path rather than the short one."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host in ("redd.it", "www.redd.it"):
+        async with httpx.AsyncClient(timeout=10.0, headers={"User-Agent": REDDIT_USER_AGENT}) as client:
+            resp = await client.head(url, follow_redirects=True)
+            parsed = urlparse(str(resp.url))
+
+    path = parsed.path.rstrip("/")
+    return f"{parsed.scheme}://{parsed.netloc}{path}.json"
+
+
+async def _extract_reddit(url: str) -> str:
+    """
+    Extract a Reddit thread via Reddit's public JSON API — no auth needed
+    for public posts. Pulls post title, selftext, and top-level comments
+    (capped, sorted by score) into plain text for classification, in the
+    same shape as the other link extractors. Private/deleted threads and
+    rate-limiting degrade to a fallback string rather than failing the
+    whole request, matching how the other extractors behave on failure.
+    """
+    try:
+        json_url = await _reddit_json_url(url)
+        async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": REDDIT_USER_AGENT}) as client:
+            response = await client.get(json_url, follow_redirects=True)
+
+            if response.status_code == 429:
+                print(f"[Extractor] Reddit rate-limited: {url}")
+                return f"Reddit thread (rate-limited, content unavailable): {url}"
+            if response.status_code in (403, 404):
+                print(f"[Extractor] Reddit thread private/deleted ({response.status_code}): {url}")
+                return f"Reddit thread (private or deleted): {url}"
+
+            response.raise_for_status()
+            data = response.json()
+
+        post = data[0]["data"]["children"][0]["data"]
+        title = post.get("title", "")
+        selftext = (post.get("selftext") or "")[:2000]
+        subreddit = post.get("subreddit_name_prefixed", "")
+        author = post.get("author", "")
+        score = post.get("score", 0)
+        num_comments = post.get("num_comments", 0)
+
+        comments = []
+        if len(data) > 1:
+            for child in data[1]["data"]["children"]:
+                if child.get("kind") != "t1":
+                    continue
+                c = child["data"]
+                body = (c.get("body") or "").strip()
+                if not body or body in ("[deleted]", "[removed]"):
+                    continue
+                comments.append((c.get("score", 0), c.get("author", ""), body))
+        comments.sort(key=lambda c: c[0], reverse=True)
+        top_comments = comments[:MAX_REDDIT_COMMENTS]
+
+    except Exception as e:
+        print(f"[Extractor] Reddit extraction failed: {e}")
+        return f"Reddit thread: {url}"
+
+    sections = [
+        f"Reddit thread in {subreddit or 'unknown subreddit'}",
+        f"Title: {title}",
+        f"Posted by u/{author or 'unknown'} | Score: {score} | Comments: {num_comments}",
+    ]
+    if selftext:
+        sections += ["", "Post body:", selftext]
+    if top_comments:
+        sections += ["", "Top comments:"]
+        sections += [f"- (score {s}) u/{a or 'unknown'}: {b}" for s, a, b in top_comments]
 
     return "\n".join(sections).strip()[:4000]
 

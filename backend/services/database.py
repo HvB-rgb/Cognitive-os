@@ -259,6 +259,7 @@ async def save_entry(
     cleaned_text: str,
     result,                     # AIProcessingResult
     source_url: str | None = None,
+    source_type: str | None = None,
 ) -> str | None:
     """
     Saves a completed cognitive entry.
@@ -273,6 +274,7 @@ async def save_entry(
             "cognitive_mode": result.cognitive_mode,
             "original_input": original_input,
             "source_url": source_url,
+            "source_type": source_type,
             "cleaned_text": cleaned_text,
             "title": result.title,
             "summary": result.summary,
