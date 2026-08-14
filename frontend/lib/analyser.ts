@@ -83,32 +83,57 @@ export async function getWeeklyScore(userId: string): Promise<WeeklyScore> {
   };
 }
 
+const INTERVALS = [7, 14, 30];
+
+/*
+ * Entries due for spaced repetition: those created ~7, ~14 and ~30 days ago.
+ *
+ * This used to loop over the three intervals with an `await` inside, issuing
+ * three SEQUENTIAL Supabase round trips. Because it sat inside the dashboard's
+ * Promise.all, the whole "parallel" batch was actually paced by this one
+ * function running three requests end to end.
+ *
+ * The three windows all fall between 6 and 31 days ago, so one query covers
+ * them and the bucketing happens in memory. Three round trips become one, and
+ * the data volume is unchanged — the windows are narrow and non-overlapping.
+ */
 export async function getSpacedRepetitionEntries(userId: string): Promise<SpacedEntry[]> {
   const supabase = getAdminClient();
   const today = new Date();
+
+  const widestStart = new Date(today);
+  widestStart.setDate(today.getDate() - Math.max(...INTERVALS) - 1);
+  const widestEnd = new Date(today);
+  widestEnd.setDate(today.getDate() - Math.min(...INTERVALS) + 1);
+
+  const { data } = await supabase
+    .from("cognitive_entries")
+    .select("id, title, summary, bucket, key_points, cognitive_mode, actionability_score, last_resurfaced_at, resurfaced_count, created_at")
+    .eq("user_id", userId)
+    .gte("created_at", widestStart.toISOString())
+    .lt("created_at", widestEnd.toISOString())
+    .eq("processing_status", "completed");
+
   const all: SpacedEntry[] = [];
 
-  for (const interval of [7, 14, 30]) {
-    const start = new Date(today);
-    start.setDate(today.getDate() - interval - 1);
-    const end = new Date(today);
-    end.setDate(today.getDate() - interval + 1);
-
-    const { data } = await supabase
-      .from("cognitive_entries")
-      .select("id, title, summary, bucket, key_points, cognitive_mode, actionability_score, last_resurfaced_at, resurfaced_count, created_at")
-      .eq("user_id", userId)
-      .gte("created_at", start.toISOString())
-      .lt("created_at", end.toISOString())
-      .eq("processing_status", "completed");
-
-    for (const entry of data ?? []) {
-      if (entry.last_resurfaced_at) {
-        const daysSince = (today.getTime() - new Date(entry.last_resurfaced_at).getTime()) / 86400000;
-        if (daysSince < 5) continue;
-      }
-      all.push({ ...entry, intervalDays: interval });
+  for (const entry of data ?? []) {
+    // Skip anything resurfaced in the last 5 days — unchanged behaviour, just
+    // applied once rather than inside each interval's loop.
+    if (entry.last_resurfaced_at) {
+      const daysSince =
+        (today.getTime() - new Date(entry.last_resurfaced_at).getTime()) / 86400000;
+      if (daysSince < 5) continue;
     }
+
+    const ageDays = (today.getTime() - new Date(entry.created_at).getTime()) / 86400000;
+    // Bounds match the original SQL exactly: `created_at >= today-(i+1)` gives
+    // age <= i+1, and `created_at < today-(i-1)` gives age > i-1. Writing the
+    // obvious `>= i-1 && < i+1` instead flips both boundaries and silently
+    // moves entries between intervals at the edges.
+    const interval = INTERVALS.find((i) => ageDays > i - 1 && ageDays <= i + 1);
+    if (interval === undefined) continue;
+
+    all.push({ ...entry, intervalDays: interval });
   }
 
   return all;

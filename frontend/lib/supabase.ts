@@ -5,9 +5,11 @@ export type CognitiveEntry = {
   user_id: string;
   input_type: string;
   cognitive_mode: "learn" | "think" | "reflect";
-  original_input: string;
+  // Optional because list views deliberately don't fetch them — see
+  // LIST_COLUMNS below. Only getEntry() (the detail view) returns them.
+  original_input?: string;
   source_url: string | null;
-  cleaned_text: string;
+  cleaned_text?: string;
   title: string;
   summary: string;
   key_points: string[];
@@ -30,11 +32,25 @@ function getAdminClient() {
   return createClient(url, key);
 }
 
+/*
+ * Everything a list view renders, and nothing else.
+ *
+ * This was `select("*")`, which also pulled `cleaned_text` and
+ * `original_input` — each up to 4000 characters, and both stored twice over
+ * for a link. Neither is referenced by a single component; they were fetched
+ * and discarded on every dashboard load. `facets` is excluded for the same
+ * reason. At a few hundred entries that is a megabyte of transfer per
+ * navigation, over the network, before React renders anything.
+ */
+const LIST_COLUMNS =
+  "id, user_id, input_type, cognitive_mode, source_url, title, summary, " +
+  "key_points, bucket, actionability_score, processing_status, created_at";
+
 export async function getEntries(userId: string, bucket?: string): Promise<CognitiveEntry[]> {
   const supabase = getAdminClient();
   let query = supabase
     .from("cognitive_entries")
-    .select("*")
+    .select(LIST_COLUMNS)
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
@@ -42,7 +58,7 @@ export async function getEntries(userId: string, bucket?: string): Promise<Cogni
 
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as CognitiveEntry[];
+  return (data ?? []) as unknown as CognitiveEntry[];
 }
 
 /** Single entry for the detail view. Scoped by user_id so one user can't
