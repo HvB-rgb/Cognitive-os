@@ -34,6 +34,7 @@ export default async function GraphPage() {
           <Link href="/dashboard">Dashboard</Link>
           <a className={styles.active}>Graph</a>
           <Link href="/review">Review</Link>
+        <Link href="/persona">You</Link>
           <HamburgerLogout className={styles.hamb} />
         </div>
       </div>

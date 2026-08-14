@@ -395,7 +395,10 @@ async def get_all_users() -> list[dict]:
 # migration takes effect on the next deploy without a code change.
 _MIGRATION_008_MISSING = False
 
-_MIGRATION_008_COLUMNS = ("facets", "embedding")
+# Columns added by migrations 008 and 010. Listed together because the guard's
+# job is the same for both: if the database predates either, drop the extras
+# and still save the entry rather than failing the insert outright.
+_MIGRATION_008_COLUMNS = ("facets", "embedding", "role", "role_reason", "role_confidence")
 
 
 def _is_unknown_column_error(exc: Exception) -> bool:
@@ -427,6 +430,7 @@ async def save_entry(
     source_type: str | None = None,
     facets: dict | None = None,
     embedding: list[float] | None = None,
+    role: dict | None = None,
 ) -> str | None:
     """
     Saves a completed cognitive entry.
@@ -466,6 +470,13 @@ async def save_entry(
             extras["facets"] = facets
         if embedding is not None:
             extras["embedding"] = embedding
+        if role is not None:
+            # Stored even when role["role"] is None — abstention is a real
+            # answer ("no persona set"), distinct from "not computed yet", and
+            # the reason explains which to the UI.
+            extras["role"] = role.get("role")
+            extras["role_reason"] = role.get("reason")
+            extras["role_confidence"] = role.get("confidence")
 
         if extras and not _MIGRATION_008_MISSING:
             try:

@@ -6,7 +6,7 @@ from backend.services.media_router import route_payload
 from backend.services.extractor import extract_url, is_reddit_url
 from backend.services.ai_engine import process_with_ai
 from backend.services.bucket_logic import apply_bucket_guardrail
-from backend.services.profile import get_profile
+from backend.services.profile import get_profile, derive_role
 from backend.services import database
 import traceback
 
@@ -95,6 +95,11 @@ async def process_text(
         # semantically rather than into an arbitrary bucket at the cap)
         result = apply_bucket_guardrail(result, existing_buckets, bucket_profiles)
 
+        # Step 6b — Derive the role now and store it. Pure local computation,
+        # no I/O or model call. Materialised because the frontend reads
+        # Supabase directly and can't call this Python (see migration 010).
+        role = derive_role(facets, profile)
+
         # Step 7 — Save to DB
         entry_id = None
         if db_user_id:
@@ -108,6 +113,7 @@ async def process_text(
                 source_url=source_url,
                 source_type=source_type,
                 facets=facets,
+                role=role,
             )
             await database.increment_bucket_count(db_user_id, result.suggested_bucket)
 
@@ -155,6 +161,7 @@ async def process_voice(
         )
         facets = result.facets
         result = apply_bucket_guardrail(result, existing_buckets, bucket_profiles)
+        role = derive_role(facets, profile)
 
         entry_id = None
         if db_user_id:
@@ -166,6 +173,7 @@ async def process_voice(
                 cleaned_text=transcript,
                 result=result,
                 facets=facets,
+                role=role,
             )
             await database.increment_bucket_count(db_user_id, result.suggested_bucket)
 

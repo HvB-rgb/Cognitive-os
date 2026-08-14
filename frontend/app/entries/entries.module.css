@@ -268,3 +268,12 @@
     margin-left: auto;
   }
 }
+
+/* Derived role badge. Deliberately quieter than the bucket tag: the bucket is
+   where a thing lives, the role is what it means to you right now — useful
+   context, not the primary label. */
+.role {
+  background: #1a2233;
+  color: #7ea6ff;
+  border: 1px solid #24304a;
+}

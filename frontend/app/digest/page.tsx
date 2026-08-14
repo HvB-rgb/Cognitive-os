@@ -48,6 +48,7 @@ export default async function DigestPage() {
           <Link href="/dashboard">Dashboard</Link>
           <Link href="/graph">Graph</Link>
           <Link href="/review">Review</Link>
+        <Link href="/persona">You</Link>
           <HamburgerLogout className={styles.hamb} />
         </div>
       </div>

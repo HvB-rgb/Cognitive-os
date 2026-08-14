@@ -136,6 +136,7 @@ export default async function DashboardPage({
         <a className={styles.active}>Dashboard</a>
         <Link href="/graph">Graph</Link>
         <Link href="/review">Review</Link>
+        <Link href="/persona">You</Link>
         <HamburgerLogout className={styles.hamb} />
       </div>
     </div>

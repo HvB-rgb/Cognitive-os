@@ -122,6 +122,7 @@ export default function CapturePage() {
           <a onClick={() => router.push("/dashboard")}>Dashboard</a>
           <a onClick={() => router.push("/graph")}>Graph</a>
           <a onClick={() => router.push("/review")}>Review</a>
+          <a onClick={() => router.push("/persona")}>You</a>
           <span className="hamb" onClick={logout} title="Sign out">
             ☰
           </span>

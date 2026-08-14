@@ -65,6 +65,16 @@ async def write_profile(
     )
     if updated is None:
         raise HTTPException(status_code=503, detail="Could not save profile.")
+
+    # Roles are materialised, so a persona edit does not re-sort history by
+    # itself — it has to be recomputed. Doing it inline is deliberate: the user
+    # has just told us who they are and will look at their entries immediately,
+    # and a background job would show them the OLD split for however long it
+    # takes to run. derive_role does no I/O, so this is arithmetic over a few
+    # hundred rows plus the writes for whatever actually moved.
+    stats = await profile_service.recompute_roles(current_user["id"])
+    print(f"[Profile] persona updated for {current_user['id']}: {stats}")
+
     return _to_response(updated)
 
 

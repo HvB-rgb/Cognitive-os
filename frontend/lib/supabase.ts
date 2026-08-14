@@ -17,6 +17,11 @@ export type CognitiveEntry = {
   actionability_score: number;
   processing_status: string;
   created_at: string;
+  /* Derived from facets + persona and materialised (migration 010).
+     NULL means derive_role abstained — usually no persona set. Render that
+     as a prompt to set one, never as a role. */
+  role?: string | null;
+  role_reason?: string | null;
 };
 
 export type Bucket = {
@@ -44,7 +49,8 @@ function getAdminClient() {
  */
 const LIST_COLUMNS =
   "id, user_id, input_type, cognitive_mode, source_url, title, summary, " +
-  "key_points, bucket, actionability_score, processing_status, created_at";
+  "key_points, bucket, actionability_score, processing_status, created_at, " +
+  "role, role_reason";
 
 export async function getEntries(userId: string, bucket?: string): Promise<CognitiveEntry[]> {
   const supabase = getAdminClient();

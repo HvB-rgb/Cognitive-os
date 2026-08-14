@@ -269,6 +269,67 @@ def persona_prompt_block(profile: dict | None) -> str:
     return "\n".join(lines)
 
 
+async def recompute_roles(user_id: str, batch_size: int = 500) -> dict:
+    """
+    Re-derive and store the role for every one of this user's entries.
+
+    Called when a persona changes. Because roles are materialised (see
+    migration 010), editing a persona no longer re-sorts history for free — it
+    has to be recomputed. This is what pays that cost.
+
+    Pure local computation: derive_role does no I/O and makes no model call, so
+    this is two queries and some arithmetic regardless of corpus size. Safe to
+    run inline on a request at these volumes.
+
+    Entries without facets are skipped rather than written as NULL. They may be
+    awaiting the facet backfill, and overwriting a role with NULL would make an
+    entry look deliberately unclassifiable when it is merely unprocessed.
+    """
+    if not supabase:
+        return {"updated": 0, "skipped": 0}
+
+    profile = await get_profile(user_id)
+
+    try:
+        rows = (
+            supabase.table("cognitive_entries")
+            .select("id, facets, role")
+            .eq("user_id", user_id)
+            .limit(batch_size)
+            .execute()
+        ).data or []
+    except Exception as e:
+        print(f"[Profile] recompute_roles fetch failed: {e}")
+        return {"updated": 0, "skipped": 0, "error": str(e)}
+
+    updated = skipped = unchanged = 0
+    for row in rows:
+        if not row.get("facets"):
+            skipped += 1
+            continue
+
+        derived = derive_role(row["facets"], profile)
+        # Skip the write when nothing moved — most entries keep their role
+        # across a small persona edit, and a no-op UPDATE is still a round trip.
+        if derived["role"] == row.get("role"):
+            unchanged += 1
+            continue
+
+        try:
+            supabase.table("cognitive_entries").update({
+                "role": derived["role"],
+                "role_reason": derived["reason"],
+                "role_confidence": derived["confidence"],
+            }).eq("id", row["id"]).execute()
+            updated += 1
+        except Exception as e:
+            print(f"[Profile] role write failed for {row['id']}: {e}")
+
+    print(f"[Profile] recompute_roles: {updated} updated, {unchanged} unchanged, "
+          f"{skipped} without facets")
+    return {"updated": updated, "unchanged": unchanged, "skipped": skipped}
+
+
 def derive_role(facets: dict | None, profile: dict | None) -> dict:
     """
     The chef/lawyer resolution. Pure function — no I/O, no model call.

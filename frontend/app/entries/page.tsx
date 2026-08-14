@@ -9,6 +9,17 @@ export const dynamic = "force-dynamic";
 
 const MODE_LABELS: Record<string, string> = { learn: "Learn", think: "Think", reflect: "Reflect" };
 
+/* Derived per-person meaning, not a category. `learn` and `reference` are
+   in your field; `explore` is a stated interest; `consume` is neither. */
+const ROLE_LABELS: Record<string, string> = {
+  learn: "learning",
+  reference: "reference",
+  explore: "exploring",
+  consume: "leisure",
+  reflect: "yours",
+  admin: "noise",
+};
+
 export default async function EntriesPage({
   searchParams,
 }: {
@@ -38,6 +49,7 @@ export default async function EntriesPage({
           <Link href="/dashboard">Dashboard</Link>
           <Link href="/graph">Graph</Link>
           <Link href="/review">Review</Link>
+        <Link href="/persona">You</Link>
           <HamburgerLogout className={styles.hamb} />
         </div>
       </div>
@@ -71,6 +83,14 @@ export default async function EntriesPage({
                     {MODE_LABELS[entry.cognitive_mode] ?? entry.cognitive_mode}
                   </span>
                   <span className={`${styles.tag} ${styles.bucket}`}>{entry.bucket}</span>
+                  {entry.role && (
+                    <span
+                      className={`${styles.tag} ${styles.role ?? ""}`}
+                      title={entry.role_reason ?? undefined}
+                    >
+                      {ROLE_LABELS[entry.role] ?? entry.role}
+                    </span>
+                  )}
                 </div>
                 <span className={styles.date}>
                   {new Date(entry.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
