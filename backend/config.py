@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     groq_api_key: str | None = None
     openai_api_key: str | None = None
 
+    # Vision model for reel frame description. Overridable because the
+    # previously hardcoded llama-4-scout was withdrawn from the account and the
+    # only symptom was reels quietly losing their visual content. See
+    # services/vision.py for the current default.
+    vision_model: str | None = None
+
     # Supabase — matches his .env.example exactly
     supabase_url: str | None = None
     supabase_key: str | None = None          # ← was supabase_service_key
@@ -40,7 +46,13 @@ class Settings(BaseSettings):
     # app_secret signs every delivery; without it we cannot tell a real Meta
     # POST from anyone who guessed the URL.
     instagram_verify_token: str | None = None
+    # The "Instagram API with Instagram login" setup issues its OWN app secret,
+    # separate from the Facebook app secret under App settings > Basic. Which
+    # one signs webhook deliveries is not clearly documented, so both are
+    # accepted and the verifier tries each. Cheaper than a failed test run
+    # where every delivery 403s and the cause is invisible.
     instagram_app_secret: str | None = None
+    instagram_ig_app_secret: str | None = None
 
 
 @lru_cache
