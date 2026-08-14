@@ -112,6 +112,54 @@ async def get_user_buckets(user_id: str) -> list[str]:
         return []
 
 
+async def get_bucket_topic_profiles(user_id: str, top_n: int = 3) -> dict[str, list[str]]:
+    """
+    What each of this user's buckets actually contains, as topic lists.
+
+    Exists because stripping the 16 hardcoded bucket definitions from the
+    prompt left buckets with no definition at all. The model saw the bare word
+    "Lifestyle" and had to guess what this user meant by it, so it became a
+    catch-all — a test run put an education note and an Ayurvedic health
+    routine there.
+
+    Describing a bucket by what's already in it keeps the taxonomy the user's
+    own rather than one we impose, which was the whole point of removing the
+    definitions. Costs nothing extra to produce: facets.topics is already
+    stored on every entry.
+
+    Returns e.g. {"Health": ["fitness", "nutrition", "sleep"], ...}.
+    Buckets with no faceted entries yet are omitted rather than sent empty.
+    """
+    if not supabase:
+        return {}
+    try:
+        result = (
+            supabase.table("cognitive_entries")
+            .select("bucket, facets")
+            .eq("user_id", user_id)
+            .not_.is_("facets", "null")
+            .execute()
+        )
+    except Exception as e:
+        print(f"[DB] get_bucket_topic_profiles failed: {e}")
+        return {}
+
+    from collections import Counter
+    per_bucket: dict[str, Counter] = {}
+    for row in result.data or []:
+        bucket = row.get("bucket")
+        if not bucket:
+            continue
+        topics = (row.get("facets") or {}).get("topics") or []
+        per_bucket.setdefault(bucket, Counter()).update(topics)
+
+    return {
+        bucket: [t for t, _ in counter.most_common(top_n)]
+        for bucket, counter in per_bucket.items()
+        if counter
+    }
+
+
 async def get_or_create_bucket(user_id: str, bucket_name: str) -> bool:
     """
     Creates bucket if it doesn't exist for this user.
@@ -252,6 +300,35 @@ async def get_all_users() -> list[dict]:
         print(f"[DB] get_all_users failed: {e}")
         return []
 
+# Set once, at runtime, the first time an insert is rejected for referencing a
+# column migration 008 adds. Lets a deployment that hasn't run the migration
+# keep ingesting instead of failing every write, and costs exactly one failed
+# insert to discover. Restarting the process re-checks, so applying the
+# migration takes effect on the next deploy without a code change.
+_MIGRATION_008_MISSING = False
+
+_MIGRATION_008_COLUMNS = ("facets", "embedding")
+
+
+def _is_unknown_column_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    # PostgREST surfaces this as PGRST204 / Postgres 42703 depending on whether
+    # the schema cache or the planner catches it first.
+    if "42703" not in text and "pgrst204" not in text and "does not exist" not in text:
+        return False
+    return any(col in text for col in _MIGRATION_008_COLUMNS)
+
+
+def _mark_migration_008_missing():
+    global _MIGRATION_008_MISSING
+    _MIGRATION_008_MISSING = True
+    print(
+        "[DB] facets/embedding columns not found — migration 008 has not been "
+        "applied. Saving entries without them; apply the migration and restart "
+        "to enable deferred classification."
+    )
+
+
 async def save_entry(
     user_id: str,
     input_type: str,
@@ -260,15 +337,22 @@ async def save_entry(
     result,                     # AIProcessingResult
     source_url: str | None = None,
     source_type: str | None = None,
+    facets: dict | None = None,
+    embedding: list[float] | None = None,
 ) -> str | None:
     """
     Saves a completed cognitive entry.
     Returns the entry UUID on success.
+
+    facets/embedding are the shadow-mode columns from migration 008. Both are
+    optional and default to None: the existing bucket + cognitive_mode fields
+    are still written exactly as before, so a row with neither is a normal,
+    fully-functional entry that the backfill worker can fill in later.
     """
     if not supabase:
         return None
     try:
-        insert = supabase.table("cognitive_entries").insert({
+        payload = {
             "user_id": user_id,
             "input_type": input_type,
             "cognitive_mode": result.cognitive_mode,
@@ -282,7 +366,33 @@ async def save_entry(
             "bucket": result.suggested_bucket,
             "actionability_score": result.actionability_score,
             "processing_status": "completed",
-        }).execute()
+        }
+
+        # Only attach the migration-008 columns if this database actually has
+        # them. Sending an unknown column makes PostgREST reject the whole
+        # insert, which would take ingestion down completely on any deployment
+        # where the migration hasn't been applied yet — a much worse outcome
+        # than simply not recording facets.
+        extras = {}
+        if facets is not None:
+            extras["facets"] = facets
+        if embedding is not None:
+            extras["embedding"] = embedding
+
+        if extras and not _MIGRATION_008_MISSING:
+            try:
+                insert = supabase.table("cognitive_entries").insert(
+                    {**payload, **extras}
+                ).execute()
+                return insert.data[0]["id"] if insert.data else None
+            except Exception as e:
+                if not _is_unknown_column_error(e):
+                    raise
+                # Latch it: without this every single insert would pay for a
+                # failed round-trip before falling back.
+                _mark_migration_008_missing()
+
+        insert = supabase.table("cognitive_entries").insert(payload).execute()
         return insert.data[0]["id"] if insert.data else None
     except Exception as e:
         print(f"[DB] save_entry failed: {e}")

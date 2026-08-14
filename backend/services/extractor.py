@@ -28,9 +28,20 @@ def _is_youtube(url: str) -> bool:
 
 
 def _is_instagram(url: str) -> bool:
+    # /p/ covers photo and carousel posts. Without it those URLs fell through
+    # to _extract_article, which hits Instagram's login wall and returns an
+    # empty string — three entries in the corpus were saved with zero
+    # cleaned_text that way, then classified from nothing (one ended up titled
+    # "Instruction for Classification").
+    #
+    # _extract_instagram handles the no-video case fine: _pick_dash_urls
+    # returns (None, None) for a photo post, _describe_frames and
+    # _transcribe_reel_audio both short-circuit on None, and the caption plus
+    # engagement counts still come back. Thin, but far better than empty.
     return any(domain in url for domain in [
         "instagram.com/reel/",
         "instagram.com/reels/",
+        "instagram.com/p/",
     ])
 
 

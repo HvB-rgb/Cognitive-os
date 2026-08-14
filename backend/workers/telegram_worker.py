@@ -13,6 +13,15 @@ from backend.services import digest as digest_service
 scheduler = AsyncIOScheduler()
 settings = get_settings()
 
+# The token is optional at the settings layer (see config.py) because most
+# entry points don't need it. This worker does, so it fails fast and loudly
+# here rather than surfacing as an opaque aiogram error later.
+if not settings.telegram_bot_token:
+    raise RuntimeError(
+        "TELEGRAM_BOT_TOKEN is not set — the Telegram worker cannot start. "
+        "Add it to .env (the API service and backfill scripts do not need it)."
+    )
+
 bot = Bot(token=settings.telegram_bot_token)
 dp = Dispatcher(storage=MemoryStorage())
 

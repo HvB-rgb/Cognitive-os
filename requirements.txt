@@ -33,3 +33,8 @@ bcrypt>=4.1.0
 
 scikit-learn>=1.4.0
 joblib>=1.3.0
+
+# Embeddings: removed with services/embeddings.py, pending a rebuild.
+# Note for whoever adds it back — prefer an ONNX runtime (fastembed) over
+# sentence-transformers: ~50MB of deps instead of ~800MB for torch, which on a
+# small container decides whether the service boots at all.

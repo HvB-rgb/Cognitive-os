@@ -13,8 +13,12 @@ class Settings(BaseSettings):
     app_name: str = "Cognitive API"
     environment: str = "development"
 
-    # Telegram
-    telegram_bot_token: str
+    # Telegram — optional because only workers/telegram_worker.py actually
+    # needs it. When this was required, every entry point that imports the
+    # settings chain (the FastAPI service, backfill scripts, tests) refused
+    # to start without a token it never reads. The worker asserts it at its
+    # own startup instead, so the fail-fast lives where the dependency is.
+    telegram_bot_token: str | None = None
 
     # AI — Groq (free) primary, OpenAI fallback later
     groq_api_key: str | None = None
