@@ -6,10 +6,41 @@ from backend.services.media_router import route_payload
 from backend.services.extractor import extract_url, is_reddit_url
 from backend.services.ai_engine import process_with_ai
 from backend.services.bucket_logic import apply_bucket_guardrail
+from backend.services.profile import get_profile
 from backend.services import database
 import traceback
 
+# Embedding generation was removed pending a rebuild. When it returns, compute
+# the vector after the guardrail (it needs the final title/summary/facets) and
+# pass it to save_entry(embedding=...), which still accepts the argument.
+# facets.embedding_text() is kept and is the helper that builds the string to
+# embed — reuse it so live ingest and backfill stay in the same vector space.
+
 router = APIRouter(prefix="/api/process", tags=["ingestion"])
+
+
+async def _safe_profile(user_id: str | None) -> dict | None:
+    """The persona biases bucket choice only. If it can't be loaded the entry
+    still classifies fine — it just doesn't get the personalisation."""
+    if not user_id:
+        return None
+    try:
+        return await get_profile(user_id)
+    except Exception as e:
+        print(f"[Ingress] Profile fetch failed: {e}")
+        return None
+
+
+async def _safe_bucket_profiles(user_id: str | None) -> dict[str, list[str]] | None:
+    """What each bucket already holds, for anchoring bucket choice. Optional —
+    without it buckets appear as bare names and classification still works."""
+    if not user_id:
+        return None
+    try:
+        return await database.get_bucket_topic_profiles(user_id)
+    except Exception as e:
+        print(f"[Ingress] Bucket profile fetch failed: {e}")
+        return None
 
 
 @router.post("/text", response_model=IngestResponse)
@@ -48,11 +79,21 @@ async def process_text(
         if not existing_buckets:
             existing_buckets = ["Business", "Finance", "Technology", "Health", "Learning", "Travel", "Entertainment", "Sports", "Reflect", "Ideas"]
 
-        # Step 5 — AI processing
-        result = await process_with_ai(content, existing_buckets, user_id=db_user_id)
+        # Step 5 — One Groq call returns summary, bucket AND facets together.
+        # The persona biases only the bucket; facets stay objective.
+        # bucket_profiles describes each bucket by what it already holds, so
+        # loosely-named ones don't become catch-alls.
+        profile = await _safe_profile(db_user_id)
+        bucket_profiles = await _safe_bucket_profiles(db_user_id)
+        result = await process_with_ai(
+            content, existing_buckets, user_id=db_user_id,
+            profile=profile, bucket_profiles=bucket_profiles,
+        )
+        facets = result.facets
 
-        # Step 6 — Bucket guardrail
-        result = apply_bucket_guardrail(result, existing_buckets)
+        # Step 6 — Bucket guardrail (uses the same profiles to merge
+        # semantically rather than into an arbitrary bucket at the cap)
+        result = apply_bucket_guardrail(result, existing_buckets, bucket_profiles)
 
         # Step 7 — Save to DB
         entry_id = None
@@ -66,6 +107,7 @@ async def process_text(
                 result=result,
                 source_url=source_url,
                 source_type=source_type,
+                facets=facets,
             )
             await database.increment_bucket_count(db_user_id, result.suggested_bucket)
 
@@ -104,8 +146,15 @@ async def process_voice(
 
         transcript = await transcribe_audio(audio_bytes)
         existing_buckets = await database.get_user_buckets(db_user_id) if db_user_id else []
-        result = await process_with_ai(transcript, existing_buckets, user_id=db_user_id)
-        result = apply_bucket_guardrail(result, existing_buckets)
+
+        profile = await _safe_profile(db_user_id)
+        bucket_profiles = await _safe_bucket_profiles(db_user_id)
+        result = await process_with_ai(
+            transcript, existing_buckets, user_id=db_user_id,
+            profile=profile, bucket_profiles=bucket_profiles,
+        )
+        facets = result.facets
+        result = apply_bucket_guardrail(result, existing_buckets, bucket_profiles)
 
         entry_id = None
         if db_user_id:
@@ -116,6 +165,7 @@ async def process_voice(
                 original_input=transcript,
                 cleaned_text=transcript,
                 result=result,
+                facets=facets,
             )
             await database.increment_bucket_count(db_user_id, result.suggested_bucket)
 

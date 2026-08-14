@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 
@@ -14,7 +15,16 @@ function getAdminClient() {
  * way they can know who's asking — every private page must call this and
  * redirect to /login when it returns null, and every data query must
  * scope by the id it returns. */
-export async function getSessionUserId(): Promise<string | null> {
+/*
+ * Wrapped in React's cache() so it runs ONCE per request no matter how many
+ * components call it. A page and its layout both needing the user previously
+ * meant two Supabase round trips before any page data was even requested —
+ * and this call is serial, blocking everything after it.
+ *
+ * cache() is per-request, not a shared cache: a different user in a different
+ * request gets their own lookup, so this cannot leak one session into another.
+ */
+export const getSessionUserId = cache(async (): Promise<string | null> => {
   const token = (await cookies()).get("dashboard_token")?.value;
   if (!token) return null;
 
@@ -26,4 +36,4 @@ export async function getSessionUserId(): Promise<string | null> {
     .single();
 
   return data?.id ?? null;
-}
+});

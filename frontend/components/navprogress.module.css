@@ -1,0 +1,44 @@
+.track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 9999;
+  background: transparent;
+  pointer-events: none;
+}
+
+.bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #2f6fed, #6f9bff);
+  transform-origin: left;
+  /* Eases toward 90% and waits there. Navigation has no measurable progress,
+     so the honest thing is to show movement without ever claiming completion —
+     the bar disappears when the route actually changes rather than filling. */
+  animation: advance 8s cubic-bezier(0.1, 0.6, 0.2, 1) forwards;
+}
+
+@keyframes advance {
+  0% {
+    transform: scaleX(0.02);
+  }
+  25% {
+    transform: scaleX(0.4);
+  }
+  60% {
+    transform: scaleX(0.72);
+  }
+  100% {
+    transform: scaleX(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+    transform: scaleX(0.4);
+    opacity: 0.8;
+  }
+}

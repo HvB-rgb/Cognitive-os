@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import HamburgerLogout from "@/components/HamburgerLogout";
 import styles from "./connect.module.css";
+import Link from "next/link";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "";
 const ENDPOINT = `${BACKEND_URL}/api/process/text`;
@@ -41,18 +42,18 @@ export default function ConnectPage() {
         <img className={styles.logo} src="/logo.png" alt="" />
         <span className={styles.word}>Cognitive OS</span>
         <div className={styles.navbtns}>
-          <a href="/capture">Capture</a>
-          <a href="/dashboard">Dashboard</a>
-          <a href="/graph">Graph</a>
-          <a href="/review">Review</a>
+          <Link href="/capture">Capture</Link>
+          <Link href="/dashboard">Dashboard</Link>
+          <Link href="/graph">Graph</Link>
+          <Link href="/review">Review</Link>
           <HamburgerLogout className={styles.hamb} />
         </div>
       </div>
 
       <div className={styles.wrap}>
-        <a className={styles.back} href="/dashboard">
+        <Link className={styles.back} href="/dashboard">
           ← Dashboard
-        </a>
+        </Link>
         <h1 className={styles.h1}>Save from your iPhone</h1>
         <p className={styles.sub}>
           Set this up once, then send reels, links, or anything you&apos;re looking at straight to

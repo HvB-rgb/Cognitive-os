@@ -341,25 +341,7 @@ async def get_cross_topics(user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/train")
-async def trigger_training(user: dict = Depends(get_current_user)):
-    """Manually trigger ML retraining from dashboard."""
-    from backend.services.ml_trainer import retrain_from_supabase
-    result = await retrain_from_supabase(user["id"])
-    return result
-
-
-@router.get("/ml-stats")
-async def get_ml_stats(user: dict = Depends(get_current_user)):
-    """Returns ML classifier performance stats."""
-    from backend.services.local_classifier import classifier
-    from backend.services.ml_trainer import get_disagreement_stats
-
-    stats = await get_disagreement_stats(user["id"])
-
-    return {
-        "model_trained": classifier.is_ready,
-        "training_samples": classifier.training_samples,
-        "confidence_threshold": 0.85,
-        "disagreement_stats": stats,
-    }
+# /train and /ml-stats were removed along with the Naive Bayes classifier.
+# There is no local model to train or report on any more — bucketing is a
+# single Groq call, and content similarity comes from embeddings, which need
+# no training step.

@@ -26,8 +26,120 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [username, setUsername] = useState<string | null>(null);
 
+  // Persona capture. Runs after the account exists, because it needs the
+  // dashboard token to write. Three stages: "ask" collects free text,
+  // "confirm" shows what we mapped it to, "done" hands off to /capture.
+  //
+  // This isn't optional decoration — bucketing is persona-aware now, and
+  // without a persona the role derivation deliberately abstains rather than
+  // guessing. A user who skips this gets buckets but no learn/leisure split.
+  const [stage, setStage] = useState<"ask" | "confirm" | "done">("ask");
+  const [persona, setPersona] = useState({
+    profession: "",
+    aspiration: "",
+    learningGoals: "",
+    interests: "",
+  });
+  const [inferred, setInferred] = useState<{
+    professional_domains: string[];
+    aspiration_domains: string[];
+    interests: string[];
+  }>({ professional_domains: [], aspiration_domains: [], interests: [] });
+
   function update(field: keyof Form, value: string) {
     setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  function updatePersona(field: keyof typeof persona, value: string) {
+    setPersona((p) => ({ ...p, [field]: value }));
+  }
+
+  function authHeaders() {
+    return {
+      "Content-Type": "application/json",
+      "X-Dashboard-Token": localStorage.getItem("dashboard_token") ?? "",
+    };
+  }
+
+  function splitList(value: string): string[] {
+    return value
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  // Toggling a chip off before saving matters: a wrong professional domain
+  // silently mis-roles everything the user saves afterwards, which is worse
+  // than an empty one because it looks like it's working.
+  function toggleChip(group: keyof typeof inferred, topic: string) {
+    setInferred((prev) => ({
+      ...prev,
+      [group]: prev[group].includes(topic)
+        ? prev[group].filter((t) => t !== topic)
+        : [...prev[group], topic],
+    }));
+  }
+
+  async function handlePersonaInfer(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/dashboard/profile/infer`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          profession: persona.profession || null,
+          aspiration: persona.aspiration || null,
+          learning_goals: splitList(persona.learningGoals),
+          interests_text: persona.interests || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.detail ?? "Couldn't read that. You can edit it later in settings.");
+        return;
+      }
+      setInferred({
+        professional_domains: data.professional_domains ?? [],
+        aspiration_domains: data.aspiration_domains ?? [],
+        interests: data.interests ?? [],
+      });
+      setStage("confirm");
+    } catch {
+      setError("Couldn't reach the server.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handlePersonaSave() {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/dashboard/profile`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          profession: persona.profession || null,
+          aspiration: persona.aspiration || null,
+          learning_goals: splitList(persona.learningGoals),
+          professional_domains: inferred.professional_domains,
+          aspiration_domains: inferred.aspiration_domains,
+          interests: inferred.interests,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        setError(data.detail ?? "Couldn't save that. You can set it later in settings.");
+        return;
+      }
+      setStage("done");
+    } catch {
+      setError("Couldn't reach the server.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -348,9 +460,114 @@ export default function SignupPage() {
 
       <div className="signup-wrap" id="signup">
         <div className="card">
-          {username ? (
-            <>
+          {username && stage === "ask" ? (
+            <form onSubmit={handlePersonaInfer}>
               <h1>Welcome, {form.firstName}.</h1>
+              <p className="sub">
+                A few things about you, so we file what you save the way you&apos;d file it.
+                The same cooking video is study for a chef and downtime for a lawyer.
+              </p>
+              <label>
+                What do you do right now?
+                <input
+                  autoFocus
+                  value={persona.profession}
+                  onChange={(e) => updatePersona("profession", e.target.value)}
+                  placeholder="e.g. corporate lawyer"
+                />
+              </label>
+              <label>
+                What do you want to become?
+                <input
+                  value={persona.aspiration}
+                  onChange={(e) => updatePersona("aspiration", e.target.value)}
+                  placeholder="e.g. restaurant owner"
+                />
+              </label>
+              <label>
+                What are you trying to learn?
+                <input
+                  value={persona.learningGoals}
+                  onChange={(e) => updatePersona("learningGoals", e.target.value)}
+                  placeholder="e.g. pastry, cost control"
+                />
+              </label>
+              <label>
+                What do you follow just for enjoyment?
+                <input
+                  value={persona.interests}
+                  onChange={(e) => updatePersona("interests", e.target.value)}
+                  placeholder="e.g. football, film"
+                />
+              </label>
+              {error && <p className="err">{error}</p>}
+              <button className="btn card-cta" type="submit" disabled={loading}>
+                {loading ? "Reading…" : "Continue"}
+              </button>
+              <p className="sub" style={{ marginTop: 12 }}>
+                <a onClick={() => setStage("done")}>Skip for now</a>
+              </p>
+            </form>
+          ) : username && stage === "confirm" ? (
+            <>
+              <h1>Does this look right?</h1>
+              <p className="sub">
+                Tap anything that doesn&apos;t fit to remove it. What stays here decides
+                whether something counts as work or leisure for you.
+              </p>
+              {(
+                [
+                  ["professional_domains", "Your field"],
+                  ["aspiration_domains", "Where you're heading"],
+                  ["interests", "For enjoyment"],
+                ] as const
+              ).map(([key, label]) =>
+                inferred[key].length > 0 ? (
+                  <div key={key} style={{ marginBottom: 18 }}>
+                    <p className="sub" style={{ marginBottom: 8 }}>{label}</p>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      {inferred[key].map((topic) => (
+                        <button
+                          key={topic}
+                          type="button"
+                          onClick={() => toggleChip(key, topic)}
+                          style={{
+                            padding: "6px 14px",
+                            borderRadius: 999,
+                            border: "1px solid #2f6fed",
+                            background: "#2f6fed",
+                            color: "#fff",
+                            cursor: "pointer",
+                            fontSize: 14,
+                          }}
+                        >
+                          {topic} ×
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null
+              )}
+              {inferred.professional_domains.length === 0 &&
+                inferred.aspiration_domains.length === 0 &&
+                inferred.interests.length === 0 && (
+                  <p className="sub">
+                    Nothing matched our topic list. You can set this later in settings —
+                    until then everything still gets bucketed, just without the
+                    work-vs-leisure split.
+                  </p>
+                )}
+              {error && <p className="err">{error}</p>}
+              <button className="btn card-cta" onClick={handlePersonaSave} disabled={loading}>
+                {loading ? "Saving…" : "Save and continue"}
+              </button>
+              <p className="sub" style={{ marginTop: 12 }}>
+                <a onClick={() => setStage("ask")}>Back</a>
+              </p>
+            </>
+          ) : username ? (
+            <>
+              <h1>You&apos;re set, {form.firstName}.</h1>
               <p className="sub">
                 Your unique ID is <span style={{ color: "#2f6fed", fontFamily: "monospace" }}>{username}</span>
               </p>

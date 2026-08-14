@@ -4,6 +4,7 @@ import { getSessionUserId } from "@/lib/session";
 import ReviewCard from "@/components/ReviewCard";
 import HamburgerLogout from "@/components/HamburgerLogout";
 import styles from "./review.module.css";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -35,9 +36,9 @@ export default async function ReviewPage() {
         <img className={styles.logo} src="/logo.png" alt="" />
         <span className={styles.word}>Cognitive OS</span>
         <div className={styles.navbtns}>
-          <a href="/capture">Capture</a>
-          <a href="/dashboard">Dashboard</a>
-          <a href="/graph">Graph</a>
+          <Link href="/capture">Capture</Link>
+          <Link href="/dashboard">Dashboard</Link>
+          <Link href="/graph">Graph</Link>
           <a className={styles.active}>Review</a>
           <HamburgerLogout className={styles.hamb} />
         </div>
@@ -104,8 +105,8 @@ export default async function ReviewPage() {
           })}
 
           <div className={styles.footNav}>
-            <a href="/dashboard">← Dashboard</a>
-            <a href="/graph">Graph →</a>
+            <Link href="/dashboard">← Dashboard</Link>
+            <Link href="/graph">Graph →</Link>
           </div>
         </div>
       </div>

@@ -21,9 +21,15 @@ class AIProcessingResult(BaseModel):
     title: str
     summary: str
     key_points: list[str]
+    # Kept because the column and the analytics endpoints read it, but it is no
+    # longer asked of the model — ai_engine derives it from facets. The
+    # reader-dependent judgement it used to carry now lives in derive_role().
     cognitive_mode: Literal["learn", "think", "reflect"]
     actionability_score: float
     suggested_bucket: str
+    # Objective content description (see services/facets.py). Optional so the
+    # emergency mock path and any pre-facets caller still validate.
+    facets: Optional[dict] = None
 
 class IngestResponse(BaseModel):
     entry_id: Optional[str] = None
@@ -137,3 +143,75 @@ class LoginResponse(BaseModel):
     username: str
     first_name: str
     dashboard_token: str
+
+
+# ── User profile (drives read-time role derivation) ──────────────────────────
+
+class ProfileUpdateRequest(BaseModel):
+    # Every field optional and None-means-untouched, so a partial form can't
+    # wipe fields it never rendered. Pass [] to genuinely clear a list.
+    profession: Optional[str] = None
+    professional_domains: Optional[list[str]] = None
+    aspiration: Optional[str] = None
+    aspiration_domains: Optional[list[str]] = None
+    learning_goals: Optional[list[str]] = None
+    interests: Optional[list[str]] = None
+
+
+class ProfileResponse(BaseModel):
+    profession: Optional[str] = None
+    professional_domains: list[str] = []
+    aspiration: Optional[str] = None
+    aspiration_domains: list[str] = []
+    learning_goals: list[str] = []
+    interests: list[str] = []
+    # False until at least one domain or interest is set. Until then role
+    # derivation abstains rather than guessing, so clients should treat this
+    # as "prompt them to finish setup".
+    is_configured: bool = False
+
+
+class PersonaInferRequest(BaseModel):
+    """Free-text persona intake. Every field optional — the signup form can
+    submit whatever the user actually filled in."""
+    profession: Optional[str] = None
+    aspiration: Optional[str] = None
+    learning_goals: Optional[list[str]] = None
+    interests_text: Optional[str] = None
+
+    @field_validator("profession", "aspiration", "interests_text")
+    @classmethod
+    def cap_length(cls, v: Optional[str]) -> Optional[str]:
+        return v[:200] if v else v
+
+
+class BucketCorrectionRequest(BaseModel):
+    bucket: str
+
+    @field_validator("bucket")
+    @classmethod
+    def must_not_be_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Bucket name cannot be empty.")
+        return v.strip()[:60]
+
+
+class BucketCorrectionResponse(BaseModel):
+    entry_id: str
+    title: Optional[str] = None
+    from_bucket: Optional[str] = None
+    to_bucket: str
+    # True when the entry was already in that bucket — the caller asked for a
+    # move that was a no-op, which is not an error but shouldn't be logged as
+    # a correction either.
+    unchanged: bool = False
+
+
+class PersonaInferResponse(BaseModel):
+    # Suggestions only — the client should confirm before PATCHing. A wrong
+    # professional domain silently mis-roles everything the user saves, which
+    # is worse than leaving it unset because it looks like it's working.
+    professional_domains: list[str] = []
+    aspiration_domains: list[str] = []
+    interests: list[str] = []
+    vocabulary: list[str] = []

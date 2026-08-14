@@ -28,9 +28,20 @@ def _is_youtube(url: str) -> bool:
 
 
 def _is_instagram(url: str) -> bool:
+    # /p/ covers photo and carousel posts. Without it those URLs fell through
+    # to _extract_article, which hits Instagram's login wall and returns an
+    # empty string — three entries in the corpus were saved with zero
+    # cleaned_text that way, then classified from nothing (one ended up titled
+    # "Instruction for Classification").
+    #
+    # _extract_instagram handles the no-video case fine: _pick_dash_urls
+    # returns (None, None) for a photo post, _describe_frames and
+    # _transcribe_reel_audio both short-circuit on None, and the caption plus
+    # engagement counts still come back. Thin, but far better than empty.
     return any(domain in url for domain in [
         "instagram.com/reel/",
         "instagram.com/reels/",
+        "instagram.com/p/",
     ])
 
 
@@ -340,16 +351,37 @@ async def _describe_frames(video_url: str | None, n_frames: int = N_FRAMES) -> l
             print(f"[Extractor] ffmpeg frame extraction failed: {e}")
             return []
 
-        descriptions = []
+        # Read every frame off disk first, then describe them together. The
+        # frames are independent — nothing about frame 2 depends on frame 1 —
+        # so awaiting them one at a time was paying three serial vision
+        # round-trips per reel for no reason. A reel already costs 5 Groq
+        # calls (3 vision + 1 whisper + 1 enrichment); this collapses the
+        # vision portion to roughly one round-trip of wall clock.
+        frames: list[bytes] = []
         for i in range(1, n_frames + 1):
             frame_path = os.path.join(tmpdir, f"frame_{i}.jpg")
             if not os.path.exists(frame_path):
                 continue
             with open(frame_path, "rb") as f:
-                frame_bytes = f.read()
-            desc = await analyze_image(frame_bytes)
-            if desc:
-                descriptions.append(desc)
+                frames.append(f.read())
+
+        if not frames:
+            return []
+
+        # return_exceptions so one failed frame doesn't lose the other two —
+        # partial visual context is still worth having, and analyze_image
+        # already returns "" on its own internal failures.
+        results = await asyncio.gather(
+            *(analyze_image(frame) for frame in frames),
+            return_exceptions=True,
+        )
+
+        descriptions = []
+        for r in results:
+            if isinstance(r, Exception):
+                print(f"[Extractor] Frame description failed: {r}")
+            elif r:
+                descriptions.append(r)
 
         return descriptions
 
