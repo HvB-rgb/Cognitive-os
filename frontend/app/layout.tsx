@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ServiceWorker from "./ServiceWorker";
+import NavProgress from "@/components/NavProgress";
 
 export const metadata: Metadata = {
   title: "Cognitive OS",
@@ -27,6 +29,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="min-h-screen bg-surface text-white antialiased">
+        {/* useSearchParams needs a boundary, or the whole app opts into
+            client rendering and every page loses static optimisation. */}
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         {children}
         <ServiceWorker />
       </body>

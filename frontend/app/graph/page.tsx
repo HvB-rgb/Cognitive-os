@@ -4,6 +4,7 @@ import { getSessionUserId } from "@/lib/session";
 import GraphView from "@/components/GraphView";
 import HamburgerLogout from "@/components/HamburgerLogout";
 import styles from "./graph.module.css";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +30,10 @@ export default async function GraphPage() {
         <img className={styles.logo} src="/logo.png" alt="" />
         <span className={styles.word}>Cognitive OS</span>
         <div className={styles.navbtns}>
-          <a href="/capture">Capture</a>
-          <a href="/dashboard">Dashboard</a>
+          <Link href="/capture">Capture</Link>
+          <Link href="/dashboard">Dashboard</Link>
           <a className={styles.active}>Graph</a>
-          <a href="/review">Review</a>
+          <Link href="/review">Review</Link>
           <HamburgerLogout className={styles.hamb} />
         </div>
       </div>

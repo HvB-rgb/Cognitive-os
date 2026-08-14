@@ -3,6 +3,7 @@ import { getEntries } from "@/lib/supabase";
 import { getSessionUserId } from "@/lib/session";
 import HamburgerLogout from "@/components/HamburgerLogout";
 import styles from "./entries.module.css";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +34,10 @@ export default async function EntriesPage({
         <img className={styles.logo} src="/logo.png" alt="" />
         <span className={styles.word}>Cognitive OS</span>
         <div className={styles.navbtns}>
-          <a href="/capture">Capture</a>
-          <a href="/dashboard">Dashboard</a>
-          <a href="/graph">Graph</a>
-          <a href="/review">Review</a>
+          <Link href="/capture">Capture</Link>
+          <Link href="/dashboard">Dashboard</Link>
+          <Link href="/graph">Graph</Link>
+          <Link href="/review">Review</Link>
           <HamburgerLogout className={styles.hamb} />
         </div>
       </div>
@@ -62,7 +63,7 @@ export default async function EntriesPage({
         )}
 
         {entries.map((entry) => (
-          <a key={entry.id} href={`/entries/${entry.id}`} className={styles.cardLink}>
+          <Link key={entry.id} href={`/entries/${entry.id}`} className={styles.cardLink}>
             <div className={styles.card}>
               <div className={styles.row}>
                 <div className={styles.tags}>
@@ -78,7 +79,7 @@ export default async function EntriesPage({
               <p className={styles.title}>{entry.title}</p>
               {entry.summary && <p className={styles.summary}>{entry.summary}</p>}
             </div>
-          </a>
+          </Link>
         ))}
       </div>
     </div>

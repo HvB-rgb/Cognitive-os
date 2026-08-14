@@ -12,6 +12,7 @@ import Greeting from "@/components/Greeting";
 import RangeFilter from "@/components/RangeFilter";
 import HamburgerLogout from "@/components/HamburgerLogout";
 import styles from "./dashboard.module.css";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -131,10 +132,10 @@ export default async function DashboardPage({
       <img className={styles.logo} src="/logo.png" alt="" />
       <span className={styles.word}>Cognitive OS</span>
       <div className={styles.navbtns}>
-        <a href="/capture">Capture</a>
+        <Link href="/capture">Capture</Link>
         <a className={styles.active}>Dashboard</a>
-        <a href="/graph">Graph</a>
-        <a href="/review">Review</a>
+        <Link href="/graph">Graph</Link>
+        <Link href="/review">Review</Link>
         <HamburgerLogout className={styles.hamb} />
       </div>
     </div>
@@ -167,21 +168,21 @@ export default async function DashboardPage({
             <div className={`${styles.cell} ${styles.dark}`}>
               <div className={styles.lbl}>Quick Access</div>
               <div className={styles.linklist}>
-                <a href="/capture">
+                <Link href="/capture">
                   <b>[+]</b>New capture
-                </a>
-                <a href="/entries">
+                </Link>
+                <Link href="/entries">
                   <b>[↗]</b>All entries
-                </a>
-                <a href="/graph">
+                </Link>
+                <Link href="/graph">
                   <b>[↗]</b>Knowledge graph
-                </a>
-                <a href="/digest">
+                </Link>
+                <Link href="/digest">
                   <b>[↗]</b>Weekly digest
-                </a>
-                <a href="/connect">
+                </Link>
+                <Link href="/connect">
                   <b>[↗]</b>Save from iPhone
-                </a>
+                </Link>
               </div>
             </div>
 
@@ -195,10 +196,10 @@ export default async function DashboardPage({
                   <p className={styles.empty}>No entries {RANGE_LABEL[range]}.</p>
                 )}
                 {recentEntries.map((e) => (
-                  <a key={e.id} href={`/entries/${e.id}`}>
+                  <Link key={e.id} href={`/entries/${e.id}`}>
                     {e.title}
                     <span className={styles.vw}>view ↗</span>
-                  </a>
+                  </Link>
                 ))}
               </div>
             </div>
@@ -213,10 +214,10 @@ export default async function DashboardPage({
                   <p className={styles.empty}>No activity {RANGE_LABEL[range]}.</p>
                 )}
                 {topWeekBuckets.map(([name, count]) => (
-                  <a key={name} href={`/entries?bucket=${encodeURIComponent(name)}`}>
+                  <Link key={name} href={`/entries?bucket=${encodeURIComponent(name)}`}>
                     {name}
                     <span className={styles.ct}>{count}</span>
-                  </a>
+                  </Link>
                 ))}
               </div>
             </div>

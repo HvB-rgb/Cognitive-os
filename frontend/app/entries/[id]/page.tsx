@@ -3,6 +3,7 @@ import { getEntry } from "@/lib/supabase";
 import { getSessionUserId } from "@/lib/session";
 import HamburgerLogout from "@/components/HamburgerLogout";
 import styles from "../entries.module.css";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -24,18 +25,18 @@ export default async function EntryDetailPage({ params }: { params: Promise<{ id
         <img className={styles.logo} src="/logo.png" alt="" />
         <span className={styles.word}>Cognitive OS</span>
         <div className={styles.navbtns}>
-          <a href="/capture">Capture</a>
-          <a href="/dashboard">Dashboard</a>
-          <a href="/graph">Graph</a>
-          <a href="/review">Review</a>
+          <Link href="/capture">Capture</Link>
+          <Link href="/dashboard">Dashboard</Link>
+          <Link href="/graph">Graph</Link>
+          <Link href="/review">Review</Link>
           <HamburgerLogout className={styles.hamb} />
         </div>
       </div>
 
       <div className={styles.wrap}>
-        <a className={styles.back} href="/entries">
+        <Link className={styles.back} href="/entries">
           ← All entries
-        </a>
+        </Link>
 
         <div className={styles.detailCard}>
           <div className={styles.tags}>
@@ -43,9 +44,9 @@ export default async function EntryDetailPage({ params }: { params: Promise<{ id
               {MODE_LABELS[entry.cognitive_mode] ?? entry.cognitive_mode}
             </span>
             {entry.bucket && (
-              <a href={`/entries?bucket=${encodeURIComponent(entry.bucket)}`} className={`${styles.tag} ${styles.bucket}`}>
+              <Link href={`/entries?bucket=${encodeURIComponent(entry.bucket)}`} className={`${styles.tag} ${styles.bucket}`}>
                 {entry.bucket}
-              </a>
+              </Link>
             )}
             <span className={styles.date}>
               {new Date(entry.created_at).toLocaleDateString("en-US", {
