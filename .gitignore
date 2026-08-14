@@ -24,3 +24,5 @@ frontend/.next/
 frontend/.env.local
 frontend/.vercel/
 frontend/next-env.d.ts
+# Next.js build artifact
+frontend/tsconfig.tsbuildinfo
