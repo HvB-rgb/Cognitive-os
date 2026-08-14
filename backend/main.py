@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from backend.config import get_settings
-from backend.routers import ingress, dashboard, credentials, auth, profile
+from backend.routers import ingress, dashboard, credentials, auth, profile, entries, instagram
 
 settings = get_settings()
 
@@ -33,6 +33,8 @@ app.include_router(dashboard.router)
 app.include_router(credentials.router)
 app.include_router(auth.router)
 app.include_router(profile.router)
+app.include_router(entries.router)
+app.include_router(instagram.router)
 
 @app.get("/health")
 async def health() -> dict[str, str]:

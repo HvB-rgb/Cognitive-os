@@ -169,7 +169,18 @@ BUCKET RULES:
 
 FACETS — describe the content itself, exactly as you would for any reader:
 - topics: 1-3 from [{", ".join(TOPIC_VOCAB)}]
-- content_form: one of [{", ".join(CONTENT_FORMS)}]
+- content_form: exactly one of these — they are easy to confuse:
+    tutorial    steps or a procedure someone could follow
+    explainer   explains WHY or HOW something works, gives a mechanism
+    reference   a durable fact, statistic, spec or protocol to look up later
+    report      a SPECIFIC EVENT that happened at a SPECIFIC TIME
+    opinion     someone arguing a position or evaluating something
+    personal    the saver's own words — journal, note-to-self, own experience
+    promotional selling or advertising
+    noise       verification code, clipboard junk
+  "report" is over-used. Only use it for an event with a date. "A study found
+  walking reduces mortality" is reference. "Caffeine spikes cortisol because…"
+  is explainer. "I stayed in Lisbon and it was cheap" is personal.
 - entities: up to 5 specific named things (techniques, people, products)
 - depth: 0.1 headline only, 0.5 practical detail, 0.9 rigorous and technical
 - is_instructional: does it teach a skill someone could apply?
@@ -204,7 +215,7 @@ def _mode_from_facets(facets: dict | None) -> str:
     form = (facets or {}).get("content_form")
     if form == "personal":
         return "reflect"
-    if form in ("analysis", "discussion", "review"):
+    if form == "opinion":
         return "think"
     return "learn"
 

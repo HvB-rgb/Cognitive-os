@@ -57,20 +57,46 @@ TOPIC_VOCAB = [
     "news", "personal",
 ]
 
-# How the content is packaged. Objective — you can tell a tutorial from a
-# review without knowing who's reading.
+# How the content is packaged. Objective — you can tell a tutorial from an
+# advert without knowing who's reading.
+#
+# REVISED after auditing 215 backfilled entries. The previous vocabulary had
+# "news" defined as "reports an event", which the model treated as the default
+# sink for any short declarative sentence. A spot check of 8 entries labelled
+# news found 6 wrong: a cortisol/caffeine mechanism, a mortality statistic, a
+# creatine dosing protocol, a first-person travel note, and an argument about
+# education were all filed as news.
+#
+# That mattered because derive_role() sends `news` straight to "consume", so
+# genuinely useful material was being demoted to leisure — and the resulting
+# "60% of what you save is consumption" figure was an artifact of the label,
+# not a fact about the user.
+#
+# Changes: "news" -> "report", narrowed to a specific event at a specific time.
+# "reference" widened to cover durable facts, statistics and protocols, which
+# is where most of the misfires actually belonged. "analysis", "discussion" and
+# "review" collapse into "opinion" — three labels for "someone is arguing
+# something" was a distinction the model could not make reliably on one
+# sentence of text.
 CONTENT_FORMS = [
-    "tutorial",      # teaches a procedure
-    "explainer",     # teaches a concept
-    "review",        # evaluates a thing
-    "analysis",      # argues a position
-    "news",          # reports an event
-    "reference",     # lookup material, docs, specs
-    "discussion",    # thread, comments, debate
-    "personal",      # journal, note-to-self
-    "promotional",   # ad, listing, sales page
+    "tutorial",      # steps or a procedure you could follow
+    "explainer",     # explains WHY or HOW something works
+    "reference",     # durable facts, statistics, specs, protocols
+    "report",        # a specific event that happened at a specific time
+    "opinion",       # an argument or position someone is advancing
+    "personal",      # the user's own words — journal, note-to-self
+    "promotional",   # selling or advertising something
     "noise",         # OTP, clipboard junk, system output
 ]
+
+# Superseded labels -> replacements, for migrating rows written under the old
+# vocabulary without re-extracting them. "news" is deliberately absent: it was
+# the broken one, so those rows need genuine re-extraction rather than a rename.
+LEGACY_FORM_MAP = {
+    "analysis": "opinion",
+    "discussion": "opinion",
+    "review": "opinion",
+}
 
 
 def _build_facet_prompt(content: str) -> str:
@@ -83,8 +109,20 @@ same description whether a chef or a lawyer saved it.
 TOPICS — choose 1 to 3 from this list, most specific first. Use only these:
 {", ".join(TOPIC_VOCAB)}
 
-CONTENT_FORM — choose exactly one:
-{", ".join(CONTENT_FORMS)}
+CONTENT_FORM — choose exactly one. These are easy to confuse, so read them:
+- tutorial: steps or a procedure someone could follow
+- explainer: explains WHY or HOW something works, gives a mechanism
+- reference: a durable fact, statistic, spec or protocol worth looking up later
+- report: a SPECIFIC EVENT that happened at a SPECIFIC TIME
+- opinion: someone is arguing a position or evaluating something
+- personal: the saver's own words — journal, note-to-self, their own experience
+- promotional: selling or advertising something
+- noise: verification code, clipboard junk, system output
+
+"report" is the most over-used label. Use it ONLY for an event with a date.
+"A study found walking reduces mortality" is a reference, not a report.
+"Caffeine spikes cortisol because..." is an explainer, not a report.
+"I stayed in Lisbon and it was cheap" is personal, not a report.
 
 ENTITIES — up to 5 specific named things: techniques, people, products,
 companies, concepts. Proper nouns and domain terms, not generic words.

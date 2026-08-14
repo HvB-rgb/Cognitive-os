@@ -55,10 +55,14 @@ ROLES = [
 #
 # The ordering depth produces is right (tutorial 0.41 mean vs news 0.24), but
 # the scale is compressed to the point of being useless as a threshold.
-# content_form is a categorical judgement the model makes reliably, so the
-# decision hangs off that instead. depth is still stored — it's a reasonable
-# tiebreaker or ranking signal, just not a gate.
-REFERENCE_FORMS = {"reference", "explainer", "analysis"}
+# content_form is a categorical judgement, so the decision hangs off that
+# instead. depth is still stored — a reasonable tiebreaker or ranking signal,
+# just not a gate.
+#
+# "opinion" is deliberately NOT here. An argument in your field is worth
+# reading but isn't material you return to, and treating every take as
+# reference is how a knowledge base fills up with things nobody looks at twice.
+REFERENCE_FORMS = {"reference", "explainer"}
 
 
 def empty_profile() -> dict:

@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     # Security — Fernet key for reversible encryption of stored secrets (e.g. website passwords)
     encryption_key: str | None = None
 
+    # Instagram Messaging webhook (capture-by-DM experiment).
+    # verify_token is any string you choose — Meta echoes it back during the
+    # subscription handshake to prove you own the endpoint.
+    # app_secret signs every delivery; without it we cannot tell a real Meta
+    # POST from anyone who guessed the URL.
+    instagram_verify_token: str | None = None
+    instagram_app_secret: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

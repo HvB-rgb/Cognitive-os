@@ -294,11 +294,74 @@ async def handle_help(message: Message):
         "/help — This help directory\n"
         "/status — Check if the backend system is healthy\n"
         "/recall — See your last 5 captured ideas\n"
+        "/move [bucket] — Re-file your last capture if I got it wrong\n"
         "/find [query] — Search your knowledge base securely\n"
         "/setpin [pin] — Set a 4-digit PIN to secure your data\n"
         "/unlock [pin] — Unlock your session\n"
     )
     await message.answer(help_text, parse_mode="Markdown")
+
+
+# ── /move ─────────────────────────────────────────────────────────────────────
+@dp.message(Command("move"))
+async def handle_move(message: Message):
+    """
+    Re-file the most recent capture: /move Health
+
+    Deliberately operates on the last entry with no id. Correction has to be
+    cheaper than living with the mistake, or nobody does it — and the moment a
+    bucket looks wrong is almost always right after capturing it.
+
+    This is the only place a human judgement enters the system. Everything else
+    in the pipeline is model output.
+    """
+    user_id = str(message.from_user.id)
+    if not is_authenticated(user_id):
+        await message.answer("🔒 Locked. Send /unlock <your PIN> first.")
+        return
+
+    target = message.text.removeprefix("/move").strip()
+    user = await database.get_or_create_user(user_id)
+    if not user:
+        await message.answer("📭 No account found.")
+        return
+
+    recent = await database.get_recent_entries(user["id"], limit=1)
+    if not recent:
+        await message.answer("📭 Nothing captured yet.")
+        return
+
+    entry = recent[0]
+
+    if not target:
+        buckets = await database.get_user_buckets(user["id"])
+        await message.answer(
+            f"Last capture: *{entry['title']}*\n"
+            f"Currently in 📁 {entry['bucket']}\n\n"
+            f"Move it with: /move <bucket>\n\n"
+            f"Your buckets: {', '.join(sorted(buckets)) if buckets else '(none yet)'}",
+            parse_mode="Markdown",
+        )
+        return
+
+    result = await database.correct_entry_bucket(
+        user_id=user["id"],
+        entry_id=entry["id"],
+        new_bucket=target,
+        source="telegram",
+    )
+
+    if result is None:
+        await message.answer("⚠️ Couldn't move that one.")
+    elif result.get("unchanged"):
+        await message.answer(f"Already in 📁 {result['to']}.")
+    else:
+        await message.answer(
+            f"✅ *{result['title']}*\n"
+            f"📁 {result['from']} → {result['to']}\n\n"
+            f"_Noted — future captures like this will lean that way._",
+            parse_mode="Markdown",
+        )
 
 
 # ── /status ───────────────────────────────────────────────────────────────────

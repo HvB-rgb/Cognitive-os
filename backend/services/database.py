@@ -160,6 +160,94 @@ async def get_bucket_topic_profiles(user_id: str, top_n: int = 3) -> dict[str, l
     }
 
 
+async def correct_entry_bucket(
+    user_id: str,
+    entry_id: str,
+    new_bucket: str,
+    source: str = "api",
+) -> dict | None:
+    """
+    Move an entry to a different bucket and record that a human said so.
+
+    Returns {"from": old, "to": new, "title": ...} or None if the entry isn't
+    this user's. Ownership is checked by filtering on user_id rather than
+    trusting the caller — an entry id alone must not be enough to move someone
+    else's data.
+
+    The logged correction is the only signal in the system that isn't
+    model-generated. Failing to log it does NOT fail the move: the user's
+    intent is the entry going where they put it, and losing an audit row is
+    a much smaller harm than refusing the edit.
+    """
+    if not supabase:
+        return None
+
+    new_bucket = (new_bucket or "").strip()
+    if not new_bucket:
+        return None
+
+    try:
+        found = (
+            supabase.table("cognitive_entries")
+            .select("id, bucket, title, facets")
+            .eq("id", entry_id)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        if not found.data:
+            return None
+        entry = found.data[0]
+
+        if entry.get("bucket") == new_bucket:
+            return {"from": entry.get("bucket"), "to": new_bucket,
+                    "title": entry.get("title"), "unchanged": True}
+
+        await get_or_create_bucket(user_id, new_bucket)
+
+        supabase.table("cognitive_entries").update(
+            {"bucket": new_bucket}
+        ).eq("id", entry_id).eq("user_id", user_id).execute()
+
+        try:
+            supabase.table("bucket_corrections").insert({
+                "user_id": user_id,
+                "entry_id": entry_id,
+                "from_bucket": entry.get("bucket"),
+                "to_bucket": new_bucket,
+                "topics": (entry.get("facets") or {}).get("topics") or [],
+                "source": source,
+            }).execute()
+        except Exception as e:
+            print(f"[DB] correction logged failed (move still applied): {e}")
+
+        return {"from": entry.get("bucket"), "to": new_bucket,
+                "title": entry.get("title"), "unchanged": False}
+
+    except Exception as e:
+        print(f"[DB] correct_entry_bucket failed: {e}")
+        return None
+
+
+async def get_recent_entries(user_id: str, limit: int = 5) -> list[dict]:
+    """Most recent entries, newest first. Used by the correction commands so a
+    user can say 'the last one was wrong' without knowing any ids."""
+    if not supabase:
+        return []
+    try:
+        result = (
+            supabase.table("cognitive_entries")
+            .select("id, title, bucket, created_at")
+            .eq("user_id", user_id)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return result.data or []
+    except Exception as e:
+        print(f"[DB] get_recent_entries failed: {e}")
+        return []
+
+
 async def get_or_create_bucket(user_id: str, bucket_name: str) -> bool:
     """
     Creates bucket if it doesn't exist for this user.

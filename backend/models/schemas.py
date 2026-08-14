@@ -185,6 +185,28 @@ class PersonaInferRequest(BaseModel):
         return v[:200] if v else v
 
 
+class BucketCorrectionRequest(BaseModel):
+    bucket: str
+
+    @field_validator("bucket")
+    @classmethod
+    def must_not_be_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Bucket name cannot be empty.")
+        return v.strip()[:60]
+
+
+class BucketCorrectionResponse(BaseModel):
+    entry_id: str
+    title: Optional[str] = None
+    from_bucket: Optional[str] = None
+    to_bucket: str
+    # True when the entry was already in that bucket — the caller asked for a
+    # move that was a no-op, which is not an error but shouldn't be logged as
+    # a correction either.
+    unchanged: bool = False
+
+
 class PersonaInferResponse(BaseModel):
     # Suggestions only — the client should confirm before PATCHing. A wrong
     # professional domain silently mis-roles everything the user saves, which
